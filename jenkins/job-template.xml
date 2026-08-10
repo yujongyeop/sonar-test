@@ -1,0 +1,87 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<project>
+  <description>pr-guard 자동 생성 잡 — seed-jobs.sh로 관리</description>
+  <keepDependencies>false</keepDependencies>
+  <properties>
+    <com.coravy.hudson.plugins.github.GithubProjectProperty>
+      <projectUrl>https://github.com/Enssel-KMS/{{REPO_NAME}}/</projectUrl>
+    </com.coravy.hudson.plugins.github.GithubProjectProperty>
+  </properties>
+  <scm class="hudson.plugins.git.GitSCM">
+    <configVersion>2</configVersion>
+    <userRemoteConfigs>
+      <hudson.plugins.git.UserRemoteConfig>
+        <url>https://github.com/Enssel-KMS/{{REPO_NAME}}.git</url>
+        <credentialsId>enssel</credentialsId>
+      </hudson.plugins.git.UserRemoteConfig>
+    </userRemoteConfigs>
+    <branches>
+      <hudson.plugins.git.BranchSpec>
+        <name>${GITHUB_PR_SOURCE_BRANCH}</name>
+      </hudson.plugins.git.BranchSpec>
+    </branches>
+    <doGenerateSubmoduleConfigurations>false</doGenerateSubmoduleConfigurations>
+    <submoduleCfg class="empty-list"/>
+    <extensions/>
+  </scm>
+  <triggers>
+    <org.jenkinsci.plugins.github.pullrequest.GitHubPRTrigger>
+      <spec></spec>
+      <triggerMode>HEAVY_HOOKS</triggerMode>
+      <cancelQueued>true</cancelQueued>
+      <abortRunning>false</abortRunning>
+      <skipFirstRun>false</skipFirstRun>
+      <repoProviders>
+        <com.github.kostyasha.github.integration.generic.repoprovider.GitHubPluginRepoProvider>
+          <cacheConnection>true</cacheConnection>
+          <manageHooks>true</manageHooks>
+          <repoPermission>ADMIN</repoPermission>
+        </com.github.kostyasha.github.integration.generic.repoprovider.GitHubPluginRepoProvider>
+      </repoProviders>
+      <events>
+        <org.jenkinsci.plugins.github.pullrequest.events.impl.GitHubPROpenEvent/>
+        <org.jenkinsci.plugins.github.pullrequest.events.impl.GitHubPRCommitEvent/>
+      </events>
+      <preStatus>false</preStatus>
+    </org.jenkinsci.plugins.github.pullrequest.GitHubPRTrigger>
+  </triggers>
+  <concurrentBuild>false</concurrentBuild>
+  <builders>
+    <hudson.tasks.Shell>
+      <command>set -e
+# 1) 컴파일 (SpotBugs용) — 빌드 도구 자동 감지. 컴파일 실패 = 잡 실패
+if [ -f gradlew ]; then chmod +x gradlew &amp;&amp; ./gradlew classes -x test
+elif [ -f build.gradle ]; then gradle classes -x test
+elif [ -f mvnw ]; then chmod +x mvnw &amp;&amp; ./mvnw compile -DskipTests
+elif [ -f pom.xml ]; then mvn compile -DskipTests
+fi
+
+# 2) pr-guard 실행
+git fetch origin ${GITHUB_PR_TARGET_BRANCH}
+java -jar /opt/pr-guard/pr-guard-all.jar \
+  --repo Enssel-KMS/{{REPO_NAME}} \
+  --head-sha ${GITHUB_PR_HEAD_SHA} \
+  --base-ref origin/${GITHUB_PR_TARGET_BRANCH}
+</command>
+    </hudson.tasks.Shell>
+  </builders>
+  <publishers/>
+  <buildWrappers>
+    <org.jenkinsci.plugins.credentialsbinding.impl.SecretBuildWrapper>
+      <bindings>
+        <org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+          <credentialsId>prguard-app-id</credentialsId>
+          <variable>PRGUARD_APP_ID</variable>
+        </org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+        <org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+          <credentialsId>prguard-installation-id</credentialsId>
+          <variable>PRGUARD_INSTALLATION_ID</variable>
+        </org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+        <org.jenkinsci.plugins.credentialsbinding.impl.FileBinding>
+          <credentialsId>prguard-app-key</credentialsId>
+          <variable>PRGUARD_KEY_FILE</variable>
+        </org.jenkinsci.plugins.credentialsbinding.impl.FileBinding>
+      </bindings>
+    </org.jenkinsci.plugins.credentialsbinding.impl.SecretBuildWrapper>
+  </buildWrappers>
+</project>
