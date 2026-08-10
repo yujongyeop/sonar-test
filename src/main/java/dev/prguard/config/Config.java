@@ -30,8 +30,15 @@ public final class Config {
         return new Config(p);
     }
 
+    private static final Set<String> KNOWN_ENGINES = Set.of("checkstyle", "pmd", "spotbugs", "custom");
+
     public Set<String> engines() {
-        return csv(props.getProperty("engines", "checkstyle,pmd,spotbugs,custom"));
+        String v = props.getProperty("engines", "checkstyle,pmd,spotbugs,custom");
+        Set<String> configured = csv(v);
+        if (!KNOWN_ENGINES.containsAll(configured)) {
+            throw new IllegalStateException("잘못된 설정값: engines=" + v);
+        }
+        return configured;
     }
 
     public Set<String> disabledRules() {

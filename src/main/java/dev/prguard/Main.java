@@ -12,6 +12,7 @@ import dev.prguard.github.CheckRunReporter;
 import dev.prguard.github.GitHubAppAuth;
 import dev.prguard.model.Issue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class Main {
 
@@ -45,22 +47,64 @@ public final class Main {
         return map;
     }
 
-    static int run(Map<String, String> args) {
+    private record PipelineResult(List<Issue> filtered, QualityGate.GateResult gate) {}
+
+    static int run(Map<String, String> args) throws IOException {
         Path repoRoot = Path.of(args.getOrDefault("repo-root", ".")).toAbsolutePath().normalize();
         Config cfg = Config.load(repoRoot.resolve(args.getOrDefault("config", "pr-guard.properties")));
 
+        if (args.containsKey("dry-run")) {
+            PipelineResult result = runPipeline(repoRoot, cfg, args);
+            result.filtered().forEach(i -> System.out.printf("%s:%d [%s:%s] %s (%s)%n",
+                    i.file(), i.startLine(), i.engine(), i.rule(), i.message(), i.severity()));
+            System.out.println(result.gate().summaryMarkdown());
+            return result.gate().pass() ? 0 : 1;
+        }
+
+        // GitHub 리포팅: 파이프라인 실행 전에 체크런을 먼저 생성해 크래시도 리포팅되게 한다
+        org.kohsuke.github.GitHub gh = GitHubAppAuth.connect(
+                requireEnv("PRGUARD_APP_ID"),
+                Long.parseLong(requireEnv("PRGUARD_INSTALLATION_ID")),
+                Path.of(requireEnv("PRGUARD_KEY_FILE")));
+        CheckRunReporter reporter = new CheckRunReporter(gh.getRepository(args.get("repo")), args.get("head-sha"));
+        org.kohsuke.github.GHCheckRun checkRun = reporter.start();
+        try {
+            PipelineResult result = runPipeline(repoRoot, cfg, args);
+            reporter.conclude(checkRun, result.filtered(), result.gate(), cfg.annotationsMax());
+            return result.gate().pass() ? 0 : 1;
+        } catch (Exception e) {
+            reporter.concludeCrash(checkRun, e);
+            throw new IllegalStateException("GitHub 리포팅 실패", e);
+        }
+    }
+
+    private static PipelineResult runPipeline(Path repoRoot, Config cfg, Map<String, String> args) {
         Map<String, BitSet> changed = GitDiff.changedLines(repoRoot, args.get("base-ref"));
         List<Path> files = changed.keySet().stream()
                 .map(repoRoot::resolve).filter(Files::isRegularFile).toList();
 
+        List<Path> classesDirs = resolveClassesDirs(repoRoot, args);
+        Set<String> enabledEngines = cfg.engines();
+
         List<Issue> all = new ArrayList<>();
         List<String> engineErrors = new ArrayList<>();
-        for (Analyzer engine : buildEngines(repoRoot, cfg, args)) {
-            if (!cfg.engines().contains(engine.name())) continue;
+        List<String> engineSummary = new ArrayList<>();
+        for (Analyzer engine : buildEngines(repoRoot, classesDirs)) {
+            if (!enabledEngines.contains(engine.name())) {
+                engineSummary.add(engine.name() + " 스킵(engines 제외)");
+                continue;
+            }
+            if (engine instanceof SpotBugsAnalyzer && classesDirs.isEmpty()) {
+                engineSummary.add(engine.name() + " 스킵(classes 없음)");
+                continue;
+            }
             try {
-                all.addAll(engine.analyze(files, cfg));
+                List<Issue> found = engine.analyze(files, cfg);
+                all.addAll(found);
+                engineSummary.add(engine.name() + " " + found.size() + "건");
             } catch (Exception e) {
                 engineErrors.add(engine.name() + ": " + e.getMessage());
+                engineSummary.add(engine.name() + " 실패");
                 System.err.println("[pr-guard] 엔진 실패(계속 진행): " + engine.name() + " — " + e);
             }
         }
@@ -73,31 +117,14 @@ public final class Main {
                 .toList();
 
         QualityGate.GateResult gate = QualityGate.evaluate(filtered, cfg);
-
-        if (args.containsKey("dry-run")) {
-            filtered.forEach(i -> System.out.printf("%s:%d [%s:%s] %s (%s)%n",
-                    i.file(), i.startLine(), i.engine(), i.rule(), i.message(), i.severity()));
-            System.out.println(gate.summaryMarkdown());
-            if (!engineErrors.isEmpty()) System.out.println("engine errors: " + engineErrors);
-            return gate.pass() ? 0 : 1;
+        String summary = gate.summaryMarkdown() + "\n**엔진 실행 현황:** " + String.join(" / ", engineSummary) + "\n";
+        if (!engineErrors.isEmpty()) {
+            summary += "\n**엔진 실패로 분석 미완료:** " + engineErrors + "\n";
+            gate = new QualityGate.GateResult(false, summary);
+        } else {
+            gate = new QualityGate.GateResult(gate.pass(), summary);
         }
-        // GitHub 리포팅
-        org.kohsuke.github.GitHub gh;
-        org.kohsuke.github.GHCheckRun checkRun = null;
-        CheckRunReporter reporter = null;
-        try {
-            gh = GitHubAppAuth.connect(
-                    requireEnv("PRGUARD_APP_ID"),
-                    Long.parseLong(requireEnv("PRGUARD_INSTALLATION_ID")),
-                    Path.of(requireEnv("PRGUARD_KEY_FILE")));
-            reporter = new CheckRunReporter(gh.getRepository(args.get("repo")), args.get("head-sha"));
-            checkRun = reporter.start();
-            reporter.conclude(checkRun, filtered, gate, cfg.annotationsMax());
-            return gate.pass() ? 0 : 1;
-        } catch (Exception e) {
-            if (reporter != null && checkRun != null) reporter.concludeCrash(checkRun, e);
-            throw new IllegalStateException("GitHub 리포팅 실패", e);
-        }
+        return new PipelineResult(filtered, gate);
     }
 
     private static String requireEnv(String name) {
@@ -106,11 +133,15 @@ public final class Main {
         return v;
     }
 
-    private static List<Analyzer> buildEngines(Path repoRoot, Config cfg, Map<String, String> args) {
+    private static List<Path> resolveClassesDirs(Path repoRoot, Map<String, String> args) {
         List<Path> classesDirs = args.containsKey("classes-dir")
                 ? List.of(repoRoot.resolve(args.get("classes-dir")))
                 : SpotBugsAnalyzer.findClassesDirs(repoRoot);
         if (classesDirs.isEmpty()) System.err.println("[pr-guard] classes 디렉토리 없음 — spotbugs 건너뜀");
+        return classesDirs;
+    }
+
+    private static List<Analyzer> buildEngines(Path repoRoot, List<Path> classesDirs) {
         return List.of(
                 new CheckstyleAnalyzer(repoRoot),
                 new PmdAnalyzer(repoRoot),

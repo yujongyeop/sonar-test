@@ -62,4 +62,14 @@ class ConfigTest {
             () -> c.annotationsMax());
         assertTrue(e.getMessage().contains("annotations.max"), "에러 메시지에 키 이름 포함");
     }
+
+    @Test
+    void engines_값에_알수없는_이름이_있으면_예외() throws Exception {
+        Path f = dir.resolve("pr-guard.properties");
+        Files.writeString(f, "engines=checkstyle,typo-engine");
+        Config c = Config.load(f);
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+            () -> c.engines());
+        assertTrue(e.getMessage().contains("engines="), "에러 메시지에 키 이름 포함");
+    }
 }
