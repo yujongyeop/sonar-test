@@ -2,6 +2,7 @@ package dev.prguard.github;
 
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.GitHubBuilder;
+import org.kohsuke.github.extras.HttpClientGitHubConnector;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -51,9 +52,10 @@ public final class GitHubAppAuth {
 
     public static GitHub connect(String appId, long installationId, Path pemFile) throws IOException {
         String jwt = jwt(appId, readPkcs8(pemFile), Instant.now());
-        GitHub app = new GitHubBuilder().withJwtToken(jwt).build();
+        // 레거시 리플렉션 커넥터는 Java 17 모듈 차단(InaccessibleObjectException)에 걸리므로 명시 지정
+        GitHub app = new GitHubBuilder().withConnector(new HttpClientGitHubConnector()).withJwtToken(jwt).build();
         String token = app.getApp().getInstallationById(installationId).createToken().create().getToken();
-        return new GitHubBuilder().withAppInstallationToken(token).build();
+        return new GitHubBuilder().withConnector(new HttpClientGitHubConnector()).withAppInstallationToken(token).build();
     }
 
     private static String b64url(byte[] bytes) {
