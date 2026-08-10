@@ -4,6 +4,7 @@ import dev.prguard.config.Config;
 import dev.prguard.diff.GitDiff;
 import dev.prguard.engine.Analyzer;
 import dev.prguard.engine.CheckstyleAnalyzer;
+import dev.prguard.engine.PmdAnalyzer;
 import dev.prguard.gate.QualityGate;
 import dev.prguard.github.CheckRunReporter;
 import dev.prguard.github.GitHubAppAuth;
@@ -104,6 +105,6 @@ public final class Main {
     }
 
     private static List<Analyzer> buildEngines(Path repoRoot, Config cfg, Map<String, String> args) {
-        return List.of(new CheckstyleAnalyzer(repoRoot));
+        return List.of(new CheckstyleAnalyzer(repoRoot), new PmdAnalyzer(repoRoot));
     }
 }
