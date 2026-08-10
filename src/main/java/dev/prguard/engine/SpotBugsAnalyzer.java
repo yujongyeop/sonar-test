@@ -75,7 +75,7 @@ public final class SpotBugsAnalyzer implements Analyzer {
                         Math.max(line.getStartLine(), 1),
                         bug.getType(), mapRank(bug.getBugRank()),
                         bug.getMessageWithoutPrefix(), "spotbugs"));
-            } else {
+            } else if (matches.size() > 1) {
                 System.err.println("[pr-guard] 경로 모호 — annotation 생략: " + sourcePath + " → " + matches);
             }
         }

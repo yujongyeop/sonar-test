@@ -5,6 +5,9 @@ import dev.prguard.model.Issue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import javax.tools.ToolProvider;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -103,6 +106,65 @@ class SpotBugsAnalyzerTest {
                 "moduleB 귀속 issue 없음: " + issuesBFirst);
         assertTrue(issuesBFirst.stream().noneMatch(i -> i.file().equals("moduleA/src/main/java/fx/SbBad.java")),
                 "moduleA로 잘못 귀속됨: " + issuesBFirst);
+    }
+
+    @Test
+    void 변경파일_목록에_없는_클래스의_버그는_모호_로그_없이_조용히_스킵() throws Exception {
+        // moduleA, moduleB에 동일 패키지+파일명(fx.SbBad) 배치 — classesDirs 첫 항목(moduleA)만
+        // 실제 분석 대상이 되지만(위 테스트에서 확인한 SpotBugs 클래스명 충돌 동작), 이번 PR에서
+        // "변경된 파일"로는 moduleB 소스만 전달한다. moduleA에서 검출된 버그의 sourcePath는
+        // "fx/SbBad.java"라 경계 suffix 매칭은 moduleB 경로와도 매치되지만, 모듈 귀속 필터를
+        // 거치면 0건이 되어야 한다 — 이 0건 케이스는 변경 라인 밖 버그이므로 로그 없이 조용히
+        // 스킵해야 하며, "경로 모호" 로그가 찍히면 회귀다.
+        Path srcA = repo.resolve("moduleA/src/main/java/fx/SbBad.java");
+        Files.createDirectories(srcA.getParent());
+        Files.writeString(srcA, """
+                package fx;
+
+                public class SbBad {
+                    private int a;
+                    @Override
+                    public boolean equals(Object o) {
+                        return o instanceof SbBad;
+                    }
+                }
+                """);
+        Path srcB = repo.resolve("moduleB/src/main/java/fx/SbBad.java");
+        Files.createDirectories(srcB.getParent());
+        Files.writeString(srcB, """
+                package fx;
+
+                public class SbBad {
+                    private int b;
+                    @Override
+                    public boolean equals(Object o) {
+                        return o instanceof SbBad;
+                    }
+                }
+                """);
+
+        Path classesA = repo.resolve("moduleA/build/classes/java/main");
+        Files.createDirectories(classesA);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler()
+                .run(null, null, null, "-g", "-d", classesA.toString(), srcA.toString()));
+
+        Path classesB = repo.resolve("moduleB/target/classes");
+        Files.createDirectories(classesB);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler()
+                .run(null, null, null, "-g", "-d", classesB.toString(), srcB.toString()));
+
+        Config cfg = Config.load(repo.resolve("absent.properties"));
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        try {
+            System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            new SpotBugsAnalyzer(repo, List.of(classesA, classesB)).analyze(List.of(srcB), cfg);
+        } finally {
+            System.setErr(originalErr);
+        }
+
+        String stderr = captured.toString(StandardCharsets.UTF_8);
+        assertFalse(stderr.contains("경로 모호"), "0건 매칭인데 모호 로그가 출력됨: " + stderr);
     }
 
     @Test
