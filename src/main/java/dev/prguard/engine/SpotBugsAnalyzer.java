@@ -50,6 +50,8 @@ public final class SpotBugsAnalyzer implements Analyzer {
             engine.execute();
         } catch (IOException | InterruptedException e) {
             throw new IllegalStateException("spotbugs 실행 실패", e);
+        } finally {
+            engine.dispose();
         }
 
         List<String> changedRel = changedJavaFiles.stream()
