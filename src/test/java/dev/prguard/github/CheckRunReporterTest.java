@@ -1,5 +1,6 @@
 package dev.prguard.github;
 
+import dev.prguard.model.Issue;
 import dev.prguard.model.Severity;
 import org.junit.jupiter.api.Test;
 import org.kohsuke.github.GHCheckRun;
@@ -21,6 +22,18 @@ class CheckRunReporterTest {
     @Test
     void partition_빈_리스트는_빈_결과() {
         assertTrue(CheckRunReporter.partition(List.of(), 50).isEmpty());
+    }
+
+    @Test
+    void capBySeverity는_심각도_순으로_정렬_후_상한을_적용() {
+        List<Issue> issues = List.of(
+                new Issue("A.java", 1, "r1", Severity.MINOR, "m", "custom"),
+                new Issue("B.java", 2, "r2", Severity.BLOCKER, "m", "custom"),
+                new Issue("C.java", 3, "r3", Severity.MAJOR, "m", "custom"));
+        List<Issue> capped = CheckRunReporter.capBySeverity(issues, 2);
+        assertEquals(2, capped.size());
+        assertEquals(Severity.BLOCKER, capped.get(0).severity());
+        assertEquals(Severity.MAJOR, capped.get(1).severity());
     }
 
     @Test

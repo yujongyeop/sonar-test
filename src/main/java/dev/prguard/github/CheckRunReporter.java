@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public final class CheckRunReporter {
@@ -33,7 +34,7 @@ public final class CheckRunReporter {
     }
 
     public void conclude(GHCheckRun run, List<Issue> issues, GateResult gate, int annotationsMax) throws IOException {
-        List<Issue> capped = issues.size() > annotationsMax ? issues.subList(0, annotationsMax) : issues;
+        List<Issue> capped = capBySeverity(issues, annotationsMax);
         String summary = gate.summaryMarkdown()
                 + (issues.size() > capped.size()
                    ? "\n(annotation 상한 초과 — " + (issues.size() - capped.size()) + "건 생략)\n" : "");
@@ -84,6 +85,11 @@ public final class CheckRunReporter {
             case MAJOR, MINOR -> GHCheckRun.AnnotationLevel.WARNING;
             case INFO -> GHCheckRun.AnnotationLevel.NOTICE;
         };
+    }
+
+    static List<Issue> capBySeverity(List<Issue> issues, int max) {
+        List<Issue> sorted = issues.stream().sorted(Comparator.comparing(Issue::severity)).toList();
+        return sorted.size() > max ? sorted.subList(0, max) : sorted;
     }
 
     static <T> List<List<T>> partition(List<T> list, int size) {

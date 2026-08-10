@@ -61,11 +61,16 @@ public final class SpotBugsAnalyzer implements Analyzer {
         for (BugInstance bug : reporter.getBugCollection()) {
             var line = bug.getPrimarySourceLineAnnotation();
             String sourcePath = line.getSourcePath(); // 예: fx/SbBad.java (패키지 기준)
-            changedRel.stream().filter(rel -> rel.endsWith(sourcePath)).findFirst()
-                    .ifPresent(rel -> issues.add(new Issue(rel,
-                            Math.max(line.getStartLine(), 1),
-                            bug.getType(), mapRank(bug.getBugRank()),
-                            bug.getMessageWithoutPrefix(), "spotbugs")));
+            List<String> matches = changedRel.stream()
+                    .filter(rel -> rel.equals(sourcePath) || rel.endsWith("/" + sourcePath)).toList();
+            if (matches.size() == 1) {
+                issues.add(new Issue(matches.get(0),
+                        Math.max(line.getStartLine(), 1),
+                        bug.getType(), mapRank(bug.getBugRank()),
+                        bug.getMessageWithoutPrefix(), "spotbugs"));
+            } else if (matches.size() > 1) {
+                System.err.println("[pr-guard] 경로 모호 — annotation 생략: " + sourcePath + " → " + matches);
+            }
         }
         return issues;
     }
