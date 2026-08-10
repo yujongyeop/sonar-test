@@ -5,6 +5,8 @@ import dev.prguard.diff.GitDiff;
 import dev.prguard.engine.Analyzer;
 import dev.prguard.engine.CheckstyleAnalyzer;
 import dev.prguard.gate.QualityGate;
+import dev.prguard.github.CheckRunReporter;
+import dev.prguard.github.GitHubAppAuth;
 import dev.prguard.model.Issue;
 
 import java.nio.file.Files;
@@ -76,8 +78,29 @@ public final class Main {
             if (!engineErrors.isEmpty()) System.out.println("engine errors: " + engineErrors);
             return gate.pass() ? 0 : 1;
         }
-        // GitHub 리포팅은 Task 9에서 연결
-        throw new IllegalStateException("GitHub 리포팅 미구현 — --dry-run을 사용하세요");
+        // GitHub 리포팅
+        org.kohsuke.github.GitHub gh;
+        org.kohsuke.github.GHCheckRun checkRun = null;
+        CheckRunReporter reporter = null;
+        try {
+            gh = GitHubAppAuth.connect(
+                    requireEnv("PRGUARD_APP_ID"),
+                    Long.parseLong(requireEnv("PRGUARD_INSTALLATION_ID")),
+                    Path.of(requireEnv("PRGUARD_KEY_FILE")));
+            reporter = new CheckRunReporter(gh.getRepository(args.get("repo")), args.get("head-sha"));
+            checkRun = reporter.start();
+            reporter.conclude(checkRun, filtered, gate, cfg.annotationsMax());
+            return gate.pass() ? 0 : 1;
+        } catch (Exception e) {
+            if (reporter != null && checkRun != null) reporter.concludeCrash(checkRun, e);
+            throw new IllegalStateException("GitHub 리포팅 실패", e);
+        }
+    }
+
+    private static String requireEnv(String name) {
+        String v = System.getenv(name);
+        if (v == null || v.isBlank()) throw new IllegalStateException("환경변수 누락: " + name);
+        return v;
     }
 
     private static List<Analyzer> buildEngines(Path repoRoot, Config cfg, Map<String, String> args) {
