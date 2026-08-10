@@ -38,6 +38,9 @@ class GitDiffExecTest {
 
     @Test
     void exec_실패시_stderr_포함_예외() {
-        assertThrows(IllegalStateException.class, () -> GitDiff.exec(repo, "git", "rev-parse", "--not-a-flag-zzz"));
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+            () -> GitDiff.exec(repo, "git", "diff", "--invalid"));
+        assertTrue(ex.getMessage().contains("error:"),
+            "stderr should be included in exception message: " + ex.getMessage());
     }
 }
