@@ -1,0 +1,25 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'com.gradleup.shadow' version '8.3.5'
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'net.sourceforge.pmd:pmd-java:7.13.0'
+    implementation 'com.puppycrawl.tools:checkstyle:10.21.1'
+    implementation 'com.github.spotbugs:spotbugs:4.9.3'
+    implementation 'com.github.javaparser:javaparser-core:3.26.3'
+    implementation 'org.kohsuke:github-api:1.327'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application { mainClass = 'dev.prguard.Main' }
+
+shadowJar { mergeServiceFiles() }
+
+test { useJUnitPlatform() }
