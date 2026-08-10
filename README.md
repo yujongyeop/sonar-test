@@ -48,6 +48,7 @@ java -jar pr-guard-all.jar \
 | `--config` | X | `pr-guard.properties` 경로 (기본: `<repo-root>/pr-guard.properties`, 없으면 전부 기본값) |
 | `--dry-run` | X | GitHub에 게시하지 않고 콘솔에 이슈·게이트 요약만 출력. 배선 검증용 |
 | `--repo-root` | X | 대상 리포 루트 (기본: 현재 디렉터리) |
+| `--pr-number` | X | 지정 시 게이트 결과를 PR 리뷰로도 게시 (통과 → APPROVE, 실패 → REQUEST_CHANGES) |
 
 환경 변수 (dry-run이 아닐 때 필수):
 
@@ -90,7 +91,7 @@ Check Run 레벨 매핑: BLOCKER/CRITICAL → `failure`, MAJOR/MINOR → `warnin
 ## 5. GitHub App 셋업 (1회 수동)
 
 1. GitHub organization(Enssel-KMS) 설정에서 App 생성 (예: `pr-guard`). **Webhook은 비활성** — 트리거는 젠킨스 `github-pullrequest` 플러그인이 담당한다.
-2. 권한 설정: **Checks: Read & write**, **Pull requests: Read-only**, **Contents: Read-only**.
+2. 권한 설정: **Checks: Read & write**, **Pull requests: Read & write**, **Contents: Read-only**. (권한 변경 시 설치된 App 재승인이 필요하다.)
 3. Private key(PEM)를 생성한 뒤 PKCS#8로 변환:
    ```bash
    openssl pkcs8 -topk8 -nocrypt -in app.pem -out app-pkcs8.pem

@@ -61,7 +61,8 @@ git fetch origin ${GITHUB_PR_TARGET_BRANCH}
 java -jar /opt/pr-guard/pr-guard-all.jar \
   --repo Enssel-KMS/{{REPO_NAME}} \
   --head-sha ${GITHUB_PR_HEAD_SHA} \
-  --base-ref origin/${GITHUB_PR_TARGET_BRANCH}
+  --base-ref origin/${GITHUB_PR_TARGET_BRANCH} \
+  --pr-number ${GITHUB_PR_NUMBER}
 </command>
     </hudson.tasks.Shell>
   </builders>

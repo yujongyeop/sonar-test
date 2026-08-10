@@ -10,6 +10,7 @@ import dev.prguard.engine.SpotBugsAnalyzer;
 import dev.prguard.gate.QualityGate;
 import dev.prguard.github.CheckRunReporter;
 import dev.prguard.github.GitHubAppAuth;
+import dev.prguard.github.PrReviewer;
 import dev.prguard.model.Issue;
 
 import java.io.IOException;
@@ -66,11 +67,19 @@ public final class Main {
                 requireEnv("PRGUARD_APP_ID"),
                 Long.parseLong(requireEnv("PRGUARD_INSTALLATION_ID")),
                 Path.of(requireEnv("PRGUARD_KEY_FILE")));
-        CheckRunReporter reporter = new CheckRunReporter(gh.getRepository(args.get("repo")), args.get("head-sha"));
+        org.kohsuke.github.GHRepository repo = gh.getRepository(args.get("repo"));
+        CheckRunReporter reporter = new CheckRunReporter(repo, args.get("head-sha"));
         org.kohsuke.github.GHCheckRun checkRun = reporter.start();
         try {
             PipelineResult result = runPipeline(repoRoot, cfg, args);
             reporter.conclude(checkRun, result.filtered(), result.gate(), cfg.annotationsMax());
+            if (args.containsKey("pr-number")) {
+                try {
+                    PrReviewer.submit(repo, Integer.parseInt(args.get("pr-number")), result.gate());
+                } catch (Exception e) {
+                    System.err.println("[pr-guard] PR 리뷰 게시 실패(check run은 게시됨, 계속 진행): " + e);
+                }
+            }
             return result.gate().pass() ? 0 : 1;
         } catch (Exception e) {
             reporter.concludeCrash(checkRun, e);
