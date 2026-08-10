@@ -19,6 +19,9 @@ public final class GitHubAppAuth {
     private GitHubAppAuth() {}
 
     public static PrivateKey readPkcs8(Path pemFile) {
+        if (!Files.isRegularFile(pemFile)) {
+            throw new IllegalStateException("키 파일 없음: " + pemFile);
+        }
         try {
             String pem = Files.readString(pemFile)
                     .replaceAll("-----(BEGIN|END) PRIVATE KEY-----", "")

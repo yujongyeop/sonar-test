@@ -43,4 +43,13 @@ class GitHubAppAuthTest {
         Files.writeString(f, pem);
         assertEquals(kp.getPrivate(), GitHubAppAuth.readPkcs8(f));
     }
+
+    @Test
+    void pkcs1_pem은_변환_안내_예외(@TempDir Path dir) throws Exception {
+        String pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow==\n-----END RSA PRIVATE KEY-----\n";
+        Path f = dir.resolve("pkcs1.pem");
+        Files.writeString(f, pem);
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> GitHubAppAuth.readPkcs8(f));
+        assertTrue(ex.getMessage().contains("openssl pkcs8"));
+    }
 }
