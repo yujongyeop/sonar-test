@@ -1,8 +1,11 @@
 package dev.prguard.diff;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,5 +34,28 @@ public final class GitDiff {
             }
         }
         return result;
+    }
+
+    public static Map<String, BitSet> changedLines(Path repoRoot, String baseRef) {
+        return parse(exec(repoRoot, "git", "diff", "-U0", "--no-color", "--diff-filter=ACM",
+                baseRef + "...HEAD", "--", "*.java"));
+    }
+
+    public static String exec(Path dir, String... cmd) {
+        try {
+            Process p = new ProcessBuilder(cmd).directory(dir.toFile()).start();
+            String out = new String(p.getInputStream().readAllBytes());
+            String err = new String(p.getErrorStream().readAllBytes());
+            if (!p.waitFor(120, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                throw new IllegalStateException("timeout: " + String.join(" ", cmd));
+            }
+            if (p.exitValue() != 0) {
+                throw new IllegalStateException(String.join(" ", cmd) + " 실패(exit " + p.exitValue() + "): " + err);
+            }
+            return out;
+        } catch (IOException | InterruptedException e) {
+            throw new IllegalStateException("명령 실행 실패: " + String.join(" ", cmd), e);
+        }
     }
 }
