@@ -37,6 +37,29 @@ class GitDiffExecTest {
     }
 
     @Test
+    void rename된_파일의_변경_라인_포함() throws Exception {
+        git("init", "-b", "main");
+        git("config", "user.email", "t@t.t");
+        git("config", "user.name", "t");
+        StringBuilder sb = new StringBuilder("class Old {\n");
+        for (int i = 0; i < 60; i++) sb.append("    int f").append(i).append(";\n");
+        sb.append("}\n");
+        Files.writeString(repo.resolve("Old.java"), sb.toString());
+        git("add", ".");
+        git("commit", "-m", "base");
+
+        git("mv", "Old.java", "New.java");
+        String modified = sb.toString().replace("int f5;", "int f5 = 1;");
+        Files.writeString(repo.resolve("New.java"), modified);
+        git("add", "New.java");
+        git("commit", "-m", "rename and edit");
+
+        Map<String, BitSet> r = GitDiff.changedLines(repo, "HEAD~1");
+        assertTrue(r.containsKey("New.java"), "rename된 새 경로가 changedLines에 포함되어야 함: " + r.keySet());
+        assertTrue(r.get("New.java").get(7), "rename 후 수정된 라인(7번째, f5)이 포함되어야 함");
+    }
+
+    @Test
     void exec_실패시_stderr_포함_예외() {
         IllegalStateException ex = assertThrows(IllegalStateException.class,
             () -> GitDiff.exec(repo, "git", "diff", "--invalid"));

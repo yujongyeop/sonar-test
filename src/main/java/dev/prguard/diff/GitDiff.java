@@ -2,6 +2,7 @@ package dev.prguard.diff;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
@@ -41,7 +42,9 @@ public final class GitDiff {
     }
 
     public static Map<String, BitSet> changedLines(Path repoRoot, String baseRef) {
-        return parse(exec(repoRoot, "git", "diff", "-U0", "--no-color", "--diff-filter=ACM",
+        return parse(exec(repoRoot, "git", "-c", "core.quotePath=false", "diff",
+                "--src-prefix=a/", "--dst-prefix=b/", "--no-ext-diff",
+                "-U0", "--no-color", "--diff-filter=ACMR",
                 baseRef + "...HEAD", "--", "*.java"));
     }
 
@@ -69,7 +72,7 @@ public final class GitDiff {
 
     private static String readAll(java.io.InputStream is) {
         try {
-            return new String(is.readAllBytes());
+            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
