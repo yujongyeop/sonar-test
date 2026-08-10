@@ -20,6 +20,9 @@ dependencies {
 
 application { mainClass = 'dev.prguard.Main' }
 
-shadowJar { mergeServiceFiles() }
+shadowJar {
+    mergeServiceFiles()
+    manifest { attributes 'Multi-Release': 'true' }
+}
 
 test { useJUnitPlatform() }
