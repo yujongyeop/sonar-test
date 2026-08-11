@@ -75,7 +75,7 @@ exit code: `0` = 품질 게이트 통과, `1` = 게이트 실패(BLOCKER/CRITICA
 | `gate.fail.MINOR` / `gate.fail.INFO` | 무제한 | 지정 시에만 게이트에 반영 |
 | `annotations.max` | `200` | GitHub Check Run에 게시할 annotation 총 상한 (초과분은 "and N more") |
 | `checkstyle.config` | 내장 기본 설정 | 리포 내 Checkstyle 설정 파일 경로 |
-| `pmd.rulesets` | `category/java/bestpractices.xml,category/java/errorprone.xml` | PMD 룰셋 CSV |
+| `pmd.rulesets` | `category/java/bestpractices.xml,category/java/codestyle.xml,category/java/design.xml,category/java/documentation.xml,category/java/errorprone.xml,category/java/multithreading.xml,category/java/performance.xml,category/java/security.xml` | PMD 룰셋 CSV (기본값은 PMD 8개 카테고리 전체) |
 
 ## 4. 분석 엔진과 심각도 매핑
 
@@ -83,10 +83,14 @@ exit code: `0` = 품질 게이트 통과, `1` = 게이트 실패(BLOCKER/CRITICA
 |---|---|---|
 | Checkstyle | 임베디드 API (`Checker` + 커스텀 `AuditListener`) | error → MAJOR, warning → MINOR |
 | PMD 7 | 임베디드 API (`PmdAnalysis`) | priority 1 → BLOCKER … 5 → INFO |
-| SpotBugs | 임베디드 `FindBugs2` + 커스텀 `BugReporter`, 컴파일된 클래스 필요 | rank 1–4 → CRITICAL, 5–9 → MAJOR, 10+ → MINOR |
+| SpotBugs | 임베디드 `FindBugs2` + 커스텀 `BugReporter`, 컴파일된 클래스 필요. FindSecBugs 1.14.0 보안 플러그인 내장(SQLi·XSS·하드코딩 비밀·약한 암호화 등 140+ 패턴) | rank 1–4 → CRITICAL, 5–9 → MAJOR, 10+ → MINOR |
 | Custom (JavaParser) | 파일당 1회 파싱 후 등록된 `JavaRule` 전체 적용 | 규칙별 `defaultSeverity()` |
 
 Check Run 레벨 매핑: BLOCKER/CRITICAL → `failure`, MAJOR/MINOR → `warning`, INFO → `notice`. Annotation 메시지 형식은 `[engine:rule] message`.
+
+### 노이즈 튜닝 가이드
+
+PMD 8개 카테고리 전체를 기본으로 켜두면 리포에 따라 codestyle·documentation 카테고리(주석 필수, 네이밍 관례 등)가 과도한 노이즈로 느껴질 수 있다. 해당 두 카테고리를 빼려면 `pr-guard.properties`의 `pmd.rulesets`에 나머지 6개만 나열하면 된다: `pmd.rulesets=category/java/bestpractices.xml,category/java/design.xml,category/java/errorprone.xml,category/java/multithreading.xml,category/java/performance.xml,category/java/security.xml`. 카테고리 전체가 아니라 특정 규칙만 걸리는 경우는 `rule.disable=CommentRequired,ShortClassName,...`처럼 규칙명만 콕 집어 끌 수 있다. 그래도 MAJOR 건수가 부담스러우면 `gate.fail.MAJOR` 임계치를 리포 사정에 맞게 올려 게이트만 완화하는 방법도 있다.
 
 ## 5. GitHub App 셋업 (1회 수동)
 
