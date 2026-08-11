@@ -168,6 +168,37 @@ class SpotBugsAnalyzerTest {
     }
 
     @Test
+    void MD5_해시_사용시_FindSecBugs_보안_규칙_검출() throws Exception {
+        Path src = repo.resolve("src/main/java/fx/SbWeakHash.java");
+        Files.createDirectories(src.getParent());
+        Files.writeString(src, """
+                package fx;
+
+                import java.security.MessageDigest;
+                import java.security.NoSuchAlgorithmException;
+
+                public class SbWeakHash {
+                    public MessageDigest weak() throws NoSuchAlgorithmException {
+                        return MessageDigest.getInstance("MD5");
+                    }
+                }
+                """);
+        Path classes = repo.resolve("build/classes/java/main");
+        Files.createDirectories(classes);
+        int rc = ToolProvider.getSystemJavaCompiler()
+                .run(null, null, null, "-g", "-d", classes.toString(), src.toString());
+        assertEquals(0, rc);
+
+        Config cfg = Config.load(repo.resolve("absent.properties"));
+        List<Issue> issues = new SpotBugsAnalyzer(repo, List.of(classes)).analyze(List.of(src), cfg);
+
+        assertTrue(issues.stream().anyMatch(i ->
+                i.rule().equals("WEAK_MESSAGE_DIGEST_MD5")
+                        && i.file().equals("src/main/java/fx/SbWeakHash.java")
+                        && i.engine().equals("spotbugs")), "MD5 사용 검출 없음: " + issues);
+    }
+
+    @Test
     void classes_디렉토리_자동_탐지() throws Exception {
         Files.createDirectories(repo.resolve("moduleA/build/classes/java/main"));
         Files.createDirectories(repo.resolve("moduleB/target/classes"));

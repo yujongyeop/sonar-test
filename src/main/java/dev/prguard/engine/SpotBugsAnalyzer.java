@@ -7,18 +7,23 @@ import edu.umd.cs.findbugs.BugCollectionBugReporter;
 import edu.umd.cs.findbugs.BugInstance;
 import edu.umd.cs.findbugs.DetectorFactoryCollection;
 import edu.umd.cs.findbugs.FindBugs2;
+import edu.umd.cs.findbugs.Plugin;
 import edu.umd.cs.findbugs.Priorities;
 import edu.umd.cs.findbugs.Project;
 import edu.umd.cs.findbugs.config.UserPreferences;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
 public final class SpotBugsAnalyzer implements Analyzer {
+
+    private static volatile boolean pluginLoaded;
 
     private final Path repoRoot;
     private final List<Path> classesDirs;
@@ -35,6 +40,7 @@ public final class SpotBugsAnalyzer implements Analyzer {
     public List<Issue> analyze(List<Path> changedJavaFiles, Config cfg) {
         if (classesDirs.isEmpty() || changedJavaFiles.isEmpty()) return List.of();
         Project project = new Project();
+        loadFindSecBugs(project);
         classesDirs.forEach(d -> project.addFile(d.toString()));
         project.addSourceDir(repoRoot.toString());
 
@@ -80,6 +86,25 @@ public final class SpotBugsAnalyzer implements Analyzer {
             }
         }
         return issues;
+    }
+
+    private static synchronized void loadFindSecBugs(Project project) {
+        if (pluginLoaded) return;
+        try (InputStream in = SpotBugsAnalyzer.class.getResourceAsStream("/spotbugs-plugins/findsecbugs-plugin.jar.bin")) {
+            if (in == null) {
+                System.err.println("[pr-guard] findsecbugs 플러그인 리소스 없음 — 보안 규칙 없이 진행");
+                pluginLoaded = true;
+                return;
+            }
+            Path tmp = Files.createTempFile("findsecbugs", ".jar");
+            tmp.toFile().deleteOnExit();
+            Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            Plugin.loadCustomPlugin(tmp.toFile(), project);
+            pluginLoaded = true;
+        } catch (Exception e) {
+            System.err.println("[pr-guard] findsecbugs 로드 실패 — 보안 규칙 없이 진행: " + e);
+            pluginLoaded = true;
+        }
     }
 
     /** bug가 속한 classesDir을 역추적해 리포 루트 기준 모듈 상대경로를 구한다. 못 찾으면 null. */

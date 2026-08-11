@@ -8,14 +8,29 @@ java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
 
 repositories { mavenCentral() }
 
+configurations {
+    spotbugsPlugin { transitive = false }
+}
+
 dependencies {
     implementation 'net.sourceforge.pmd:pmd-java:7.13.0'
     implementation 'com.puppycrawl.tools:checkstyle:10.21.1'
     implementation 'com.github.spotbugs:spotbugs:4.9.3'
     implementation 'com.github.javaparser:javaparser-core:3.26.3'
     implementation 'org.kohsuke:github-api:1.327'
+    spotbugsPlugin 'com.h3xstream.findsecbugs:findsecbugs-plugin:1.14.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    from(configurations.spotbugsPlugin) {
+        into 'spotbugs-plugins'
+        // 확장자를 .jar가 아닌 .bin으로 둔다 — shadowJar는 입력 트리에서 발견한 .jar/.zip을
+        // 리소스 여부와 무관하게 자동으로 풀어 헤쳐 병합하므로, .jar로 두면 fat jar 안에서
+        // 원본 바이너리가 사라지고 클래스 파일들이 루트로 흩어진다(shaded jar 검증에서 확인).
+        rename { 'findsecbugs-plugin.jar.bin' }
+    }
 }
 
 application { mainClass = 'dev.prguard.Main' }
