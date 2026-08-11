@@ -23,6 +23,10 @@ class ConfigTest {
         assertEquals(Integer.MAX_VALUE, c.gateThreshold(Severity.INFO));
         assertEquals(200, c.annotationsMax());
         assertEquals(Severity.MAJOR, c.severityOverride("Whatever", Severity.MAJOR));
+        assertEquals("category/java/bestpractices.xml,category/java/codestyle.xml,"
+                + "category/java/design.xml,category/java/documentation.xml,category/java/errorprone.xml,"
+                + "category/java/multithreading.xml,category/java/performance.xml,category/java/security.xml",
+                c.pmdRulesets());
     }
 
     @Test

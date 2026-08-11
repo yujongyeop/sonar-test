@@ -61,8 +61,10 @@ class MainTest {
             System.setOut(originalOut);
         }
         String output = captured.toString(StandardCharsets.UTF_8);
-        // StringLiteralEquality는 기본 MAJOR(임계치 10)라 게이트 통과, exit 0
-        assertEquals(0, exit);
+        // PMD 8개 카테고리 전체 활성화로 New.java가 MAJOR 10건을 초과해 게이트 실패(exit 1).
+        // 이 테스트의 검증 대상은 게이트 pass/fail(QualityGateTest가 별도로 커버)이 아니라
+        // "변경 라인의 위반만 출력에 포함되는지"이므로 exit 값은 실제 검출 결과를 그대로 반영한다.
+        assertEquals(1, exit);
         assertTrue(output.contains("New.java"), "변경된 New.java의 위반은 출력에 포함되어야 함: " + output);
         assertFalse(output.contains("Old.java"), "변경되지 않은 Old.java는 출력에서 제외되어야 함: " + output);
     }

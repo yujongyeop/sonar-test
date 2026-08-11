@@ -83,7 +83,9 @@ public final class Config {
     public String checkstyleConfig() { return props.getProperty("checkstyle.config"); }
 
     public String pmdRulesets() {
-        return props.getProperty("pmd.rulesets", "category/java/bestpractices.xml,category/java/errorprone.xml");
+        return props.getProperty("pmd.rulesets", "category/java/bestpractices.xml,category/java/codestyle.xml,"
+                + "category/java/design.xml,category/java/documentation.xml,category/java/errorprone.xml,"
+                + "category/java/multithreading.xml,category/java/performance.xml,category/java/security.xml");
     }
 
     private static Set<String> csv(String v) {
